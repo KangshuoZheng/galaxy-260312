@@ -1,0 +1,1610 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.5, user-scalable=yes">
+    <title>Galaxy Study Pro · 灵境AI v8.0</title>
+    <!-- 核心库 -->
+    <script src="https://cdn.bootcdn.net/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- PDF.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <!-- 图表库用于分数曲线 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        /* ========== 完整样式 (与原始版本完全一致) ========== */
+        :root {
+            --font-base: clamp(16px, 1.4vw, 18px);
+            --card-padding: clamp(20px, 3vw, 35px);
+            --content-scale: 1.0; 
+            --bg-anim: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
+            --glass-bg: rgba(255, 255, 255, 0.85);
+            --glass-blur: blur(50px);
+            --glass-border: 1.5px solid rgba(255, 255, 255, 0.9);
+            --glass-shadow: 0 20px 60px rgba(0, 0, 0, 0.08), inset 0 1px 1px rgba(255, 255, 255, 0.9);
+            --text-main: #2d3748; 
+            --text-heading: #1a202c; 
+            --text-sub: #718096;
+            --ks-color: #3182ce; 
+            --sq-color: #d53f8c; 
+            --gold: #d69e2e; 
+            --green: #38a169; 
+            --wrong: #e53e3e;
+            --radius: 20px;
+            --bubble-opacity: 0.4;
+            --sidebar-bg: rgba(255, 255, 255, 0.95);
+        }
+
+        [data-theme="dark"] {
+            --bg-anim: linear-gradient(135deg, #1e2a3a, #131a24);
+            --glass-bg: rgba(20, 28, 38, 0.92);
+            --glass-border: 1.5px solid rgba(160, 180, 210, 0.2);
+            --glass-shadow: 0 20px 60px rgba(0,0,0,0.8), inset 0 1px 1px rgba(255,255,255,0.05);
+            --text-main: #d1d9e6;
+            --text-heading: #f0f4fa;
+            --text-sub: #9aa9bb;
+            --ks-color: #79a7f5;
+            --sq-color: #f5a3c7;
+            --gold: #f5c542;
+            --green: #7ee0b0;
+            --wrong: #f7a1a1;
+            --sidebar-bg: rgba(20, 28, 38, 0.95);
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; outline: none; }
+        
+        body { 
+            margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg-anim); background-size: 400% 400%;
+            animation: dreamyFlow 20s ease infinite alternate;
+            color: var(--text-main); height: 100vh; display: flex; flex-direction: column; overflow: hidden; 
+            position: relative; font-size: var(--font-base); transition: background 0.3s, color 0.2s;
+        }
+        @keyframes dreamyFlow { 0%{background-position:0% 50%} 100%{background-position:100% 50%} }
+
+        .bubble {
+            position: absolute;
+            bottom: -10vh;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 50%;
+            opacity: var(--bubble-opacity);
+            pointer-events: none;
+            z-index: 0;
+            animation: rise linear infinite;
+        }
+        @keyframes rise {
+            to { transform: translateY(-120vh) scale(1.2); opacity: 0; }
+        }
+
+        .glass-box { background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: var(--glass-border); box-shadow: var(--glass-shadow); border-radius: var(--radius); }
+        .hidden { display: none !important; }
+
+        #login-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 9999; background: rgba(255,255,255,0.6); backdrop-filter: blur(50px); display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        .login-title { font-size: 2.5rem; font-weight: 800; color: var(--text-heading); margin-bottom: 40px; letter-spacing: 2px; }
+        .start-btn { padding: 15px 60px; font-size: 1.2rem; border-radius: 50px; background: var(--text-heading); color: white; border: none; cursor: pointer; transition: 0.3s; box-shadow: 0 10px 20px rgba(0,0,0,0.2); }
+
+        .app-wrapper { display: flex; height: 100%; width: 100%; position: relative; z-index: 10; display: none; overflow: hidden; }
+        
+        .sidebar { 
+            width: 300px; padding: 25px; display: flex; flex-direction: column; z-index: 500; 
+            overflow-y: auto; height: 100%; border-radius: 0 var(--radius) var(--radius) 0; border-left: none;
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); position: absolute; left: 0; top: 0; 
+            background: var(--sidebar-bg); 
+            backdrop-filter: var(--glass-blur); 
+            box-shadow: 5px 0 40px rgba(0,0,0,0.05);
+        }
+        .sidebar.collapsed { transform: translateX(-100%); }
+        
+        .top-bar { 
+            position: fixed; top: 0; left: 0; width: 100%; height: 50px; 
+            display: flex; align-items: center; padding: 0 20px; z-index: 600;
+            background: rgba(255,255,255,0.0); transition: all 0.3s ease; opacity: 0; 
+        }
+        .top-bar:hover { opacity: 1; background: rgba(255,255,255,0.9); box-shadow: 0 5px 20px rgba(0,0,0,0.05); }
+        
+        .toggle-btn { font-size: 24px; cursor: pointer; background: none; border: none; color: var(--text-heading); margin-right: 20px; padding: 8px 12px; } /* 略增大触摸区域 */
+        .zoom-control { display: flex; align-items: center; gap: 10px; margin-left: auto; background: white; padding: 5px 15px; border-radius: 20px; border: 1px solid #eee; }
+        .zoom-slider { -webkit-appearance: none; width: 100px; height: 4px; background: #e2e8f0; border-radius: 2px; }
+        .zoom-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; background: var(--text-heading); border-radius: 50%; cursor: pointer; }
+        #zoom-val { font-size: 12px; font-weight: bold; width: 40px; text-align: right; }
+
+        .main-area { flex: 1; display: flex; flex-direction: column; position: relative; height: 100%; margin-left: 300px; transition: margin 0.3s ease, width 0.3s ease; width: calc(100% - 300px); }
+        .main-area.full { margin-left: 0; width: 100%; }
+        .scroll-content { flex: 1; overflow-y: auto; padding: 30px; scroll-behavior: smooth; margin-top: 20px; }
+
+        .user-card { margin-bottom: 25px; padding-bottom: 20px; border-bottom: 1px solid #edf2f7; }
+        [data-theme="dark"] .user-card { border-bottom-color: #2d3a4a; }
+        .user-name { font-size: 1.5rem; font-weight: 900; color: var(--text-heading); letter-spacing: -0.5px; }
+        .user-role { font-size: 0.85rem; color: var(--text-sub); margin-top: 5px; font-weight: 500; }
+
+        .stat-container { background: #f7fafc; border-radius: 16px; padding: 15px; margin-bottom: 20px; border: 1px solid #edf2f7; }
+        [data-theme="dark"] .stat-container { background: #1f2a36; border-color: #2d3a4a; color: var(--text-main); }
+        .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .stat-cell { text-align: center; }
+        .stat-val { font-size: 1.4rem; font-weight: 800; color: var(--text-heading); line-height: 1.2; }
+        .stat-key { font-size: 0.75rem; color: var(--text-sub); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 4px; }
+
+        .sidebar-timer-btn { 
+            background: var(--text-heading); color: white; font-weight: 600; 
+            padding: 12px; border-radius: 14px; text-align: center; margin-bottom: 15px; 
+            cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.1); transition: 0.2s; 
+            display:flex; justify-content:center; gap:10px; font-size: 0.9rem;
+        }
+        .sidebar-timer-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 15px rgba(0,0,0,0.15); }
+        [data-theme="dark"] .sidebar-timer-btn { background: #2d3a4a; color: white; }
+
+        .checkin-btn { width: 100%; padding: 12px; margin-bottom: 10px; border-radius: 14px; text-align: center; font-size: 0.9rem; font-weight: bold; cursor: not-allowed; transition: 0.3s; background: white; border: 1px solid #e2e8f0; color: var(--text-sub); }
+        [data-theme="dark"] .checkin-btn { background: #2d3a4a; border-color: #3e4c5c; color: #a0aec0; }
+        .checkin-btn.active { background: var(--green); color: white; cursor: pointer; border-color: var(--green); box-shadow: 0 4px 12px rgba(56, 161, 105, 0.3); }
+        .backup-btn { width: 100%; padding: 10px; margin-bottom: 25px; border-radius: 14px; text-align: center; font-size: 0.85rem; font-weight: 600; cursor: pointer; border: 1px dashed #cbd5e1; background: transparent; color: var(--text-sub); transition:0.3s;}
+        .backup-btn:hover { border-color: var(--ks-color); color: var(--ks-color); background: #ebf8ff; }
+        [data-theme="dark"] .backup-btn:hover { background: #1f2a36; }
+
+        .mode-selector { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 25px; }
+        .mode-btn { padding: 10px; border-radius: 12px; border: 1px solid transparent; background: #f7fafc; color: var(--text-sub); font-size: 0.85rem; font-weight: 700; cursor: pointer; transition: 0.2s; }
+        [data-theme="dark"] .mode-btn { background: #1f2a36; color: #a0aec0; }
+        .mode-btn:hover { background: white; border-color: #e2e8f0; }
+        [data-theme="dark"] .mode-btn:hover { background: #2d3a4a; border-color: #4a5a6a; }
+        .mode-btn.active { background: white; color: var(--text-heading); border-color: #cbd5e1; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        [data-theme="dark"] .mode-btn.active { background: #2d3a4a; color: var(--text-heading); border-color: #4a5a6a; }
+
+        .nav-item { padding: 12px 15px; margin-bottom: 5px; border-radius: 12px; cursor: pointer; transition: 0.2s; color: var(--text-sub); font-weight: 600; display: flex; align-items: center; gap: 12px; font-size: 0.95rem; }
+        .nav-item:hover { background: #f7fafc; color: var(--text-heading); }
+        [data-theme="dark"] .nav-item:hover { background: #2d3a4a; color: var(--text-heading); }
+        .nav-item.active { background: white; color: var(--ks-color); box-shadow: 0 4px 10px rgba(0,0,0,0.03); }
+        [data-theme="dark"] .nav-item.active { background: #2d3a4a; color: var(--ks-color); }
+        .nav-item.ai-indicator { color: var(--ks-color); justify-content: flex-start; gap: 8px; border-left: 3px solid var(--ks-color); background: rgba(49,130,206,0.05); }
+        [data-theme="dark"] .nav-item.ai-indicator { background: rgba(121,167,245,0.1); }
+
+        .dark-mode-btn { 
+            background: var(--glass-bg); 
+            border: 1px solid var(--text-sub); 
+            color: var(--text-heading); 
+            border-radius: 30px; 
+            padding: 10px 15px; 
+            margin: 15px 0; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            gap: 8px; 
+            cursor: pointer; 
+            font-weight: 600; 
+            transition: 0.2s;
+            box-shadow: var(--glass-shadow);
+        }
+        .dark-mode-btn:hover { transform: translateY(-2px); background: rgba(255,255,255,0.95); }
+        [data-theme="dark"] .dark-mode-btn:hover { background: #2d3a4a; }
+
+        .q-card { 
+            padding: calc(var(--card-padding) * var(--content-scale)); 
+            margin: 0 0 150px 0; 
+            width: 100%;
+            background: var(--glass-bg); 
+            display: flex; flex-direction: column; 
+            gap: 10px; 
+            box-shadow: var(--glass-shadow); 
+            border-radius: 28px;
+        }
+        .q-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+        .q-info { font-size: calc(0.85rem * var(--content-scale)); font-weight: 700; color: var(--text-sub); letter-spacing: 1px; text-transform: uppercase; }
+        .fav-star { font-size: calc(24px * var(--content-scale)); cursor: pointer; color: #cbd5e1; transition: 0.2s; }
+        .fav-star.active { color: var(--gold); transform: scale(1.1); }
+
+        .q-text { 
+            font-size: calc(1.3rem * var(--content-scale)); 
+            line-height: 1.5; font-weight: 800; 
+            color: var(--text-heading); margin-bottom: 5px;
+        }
+        
+        .opt-btn { 
+            display: flex; padding: calc(12px * var(--content-scale));
+            margin-bottom: 8px;
+            border-radius: 16px; 
+            background: white; border: 1px solid #e2e8f0; 
+            cursor: pointer; transition: all 0.1s ease; align-items: flex-start;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+        }
+        [data-theme="dark"] .opt-btn { background: #2d3a4a; border-color: #3e4c5c; color: var(--text-main); }
+        .opt-icon { width: 28px; height: 28px; border-radius: 50%; background: #edf2f7; color: #718096; display: flex; align-items: center; justify-content: center; margin-right: 15px; font-weight: 700; flex-shrink: 0; }
+        [data-theme="dark"] .opt-icon { background: #3e4c5c; color: #a0aec0; }
+        .opt-text { font-size: calc(1.05rem * var(--content-scale)); color: var(--text-main); font-weight: 500; line-height: 1.4; }
+
+        .opt-btn.choosing { border-color: var(--ks-color); background: #ebf8ff; }
+        [data-theme="dark"] .opt-btn.choosing { background: #1f3a4a; }
+        .opt-btn.correct { border-color: var(--green); background: #f0fff4; } .opt-btn.correct .opt-icon { background: var(--green); color: white; }
+        [data-theme="dark"] .opt-btn.correct { background: #1a3a2a; }
+        .opt-btn.wrong { border-color: var(--wrong); background: #fff5f5; } .opt-btn.wrong .opt-icon { background: var(--wrong); color: white; }
+        [data-theme="dark"] .opt-btn.wrong { background: #3a2a2a; }
+
+        .analysis, .ai-analysis { background: #f7fafc; padding: 20px; border-radius: 16px; display: none; border: 1px solid #edf2f7; color: #4a5568; line-height: 1.7; margin-top: 15px; font-size: calc(1rem * var(--content-scale)); white-space: pre-wrap; }
+        .ai-analysis { background: #fff4e6; border-color: var(--gold); color: #5a3e1a; display: block; }
+        [data-theme="dark"] .analysis { background: #2d3748; color: #e2e8f0; border-color: #4a5568; }
+        [data-theme="dark"] .ai-analysis { background: #3e3620; color: #f0e6d2; border-color: #b68b40; }
+
+        .ai-btn { 
+            background: var(--ks-color); 
+            color: white; 
+            border: none; 
+            border-radius: 30px; 
+            padding: 8px 16px; 
+            font-weight: bold; 
+            margin-top: 10px; 
+            cursor: pointer; 
+            align-self: flex-start; 
+            font-size: 0.9rem; 
+            box-shadow: 0 4px 10px rgba(49,130,206,0.3); 
+            transition: 0.2s; 
+        }
+        .ai-btn:disabled {
+            opacity: 1;
+            background: var(--ks-color);
+            cursor: wait;
+        }
+
+        .footer { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); width: 90%; max-width: 450px; background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(20px); padding: 8px; border-radius: 60px; display: flex; gap: 10px; border: 1px solid rgba(255,255,255,0.8); z-index: 100; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        [data-theme="dark"] .footer { background: rgba(30, 40, 50, 0.9); border-color: #3a4a5a; }
+        .foot-btn { flex: 1; padding: 12px; border-radius: 40px; border: none; background: transparent; color: #a0aec0; font-weight: 700; cursor: pointer; transition: 0.2s; font-size: 1.1rem; }
+        .foot-main { background: linear-gradient(135deg, var(--ks-color), var(--sq-color)) !important; color: white !important; flex: 2; box-shadow: 0 8px 20px rgba(49, 130, 206, 0.3) !important; }
+
+        #fab-card { 
+            position: fixed; 
+            bottom: 20px; 
+            right: 20px; 
+            width: 56px; 
+            height: 56px; 
+            border-radius: 28px; 
+            background: linear-gradient(145deg, #ffffff, #e6ecf5); 
+            border: 2px solid var(--ks-color); 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            justify-content: center; 
+            font-size: 18px; 
+            font-weight: 700; 
+            box-shadow: 0 8px 20px rgba(49,130,206,0.4), 0 0 0 2px rgba(255,255,255,0.8) inset; 
+            z-index: 999; 
+            color: var(--text-heading); 
+            user-select: none; 
+            line-height: 1.2; 
+            text-align: center; 
+            transition: transform 0.2s, box-shadow 0.2s;
+            backdrop-filter: blur(5px);
+        }
+        #fab-card span { 
+            font-size: 10px; 
+            color: var(--ks-color); 
+            font-weight: 600; 
+            background: rgba(255,255,255,0.5);
+            padding: 0 4px;
+            border-radius: 10px;
+            margin-top: -2px;
+        }
+        #fab-card:hover { 
+            transform: scale(1.08); 
+            box-shadow: 0 12px 28px rgba(49,130,206,0.6), 0 0 0 2px white inset; 
+        }
+        [data-theme="dark"] #fab-card {
+            background: linear-gradient(145deg, #2d3a4a, #1f2a36);
+            color: #f0f4fa;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.6), 0 0 0 2px #4a5a6a inset;
+        }
+        [data-theme="dark"] #fab-card span {
+            background: #1f2a36;
+            color: #79a7f5;
+        }
+
+        .upload-hero { text-align: center; padding: 60px 20px; cursor: pointer; border: 2px dashed #cbd5e1; color: #a0aec0; margin: 20px 0; background: rgba(255,255,255,0.5); border-radius: var(--radius); transition: 0.3s; }
+        .upload-hero:hover { border-color: var(--ks-color); background: white; color: var(--ks-color); }
+        [data-theme="dark"] .upload-hero { background: rgba(30,40,50,0.5); border-color: #4a5a6a; color: #a0aec0; }
+        [data-theme="dark"] .upload-hero:hover { background: #2d3a4a; border-color: var(--ks-color); color: var(--ks-color); }
+
+        .bank-item { padding: 18px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; border: 1px solid transparent; transition: 0.2s; background: rgba(255,255,255,0.7); border-radius: 16px; }
+        [data-theme="dark"] .bank-item { background: rgba(30,40,50,0.7); color: var(--text-main); }
+        .bank-item:hover { transform: translateY(-2px); background: white; box-shadow: 0 5px 15px rgba(0,0,0,0.05); }
+        [data-theme="dark"] .bank-item:hover { background: #2d3a4a; }
+        .bank-item.active { border-color: var(--ks-color); background: white; border-left: 4px solid var(--ks-color); }
+        [data-theme="dark"] .bank-item.active { background: #2d3a4a; }
+
+        .modal-mask { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.8); backdrop-filter: blur(10px); display: none; justify-content: center; align-items: center; z-index: 2000; }
+        [data-theme="dark"] .modal-mask { background: rgba(0,0,0,0.8); }
+        .modal-box { padding: 25px; width: 90%; max-width: 800px; max-height: 90vh; overflow-y: auto; background: white; border-radius: 30px; box-shadow: 0 20px 60px rgba(0,0,0,0.2); }
+        [data-theme="dark"] .modal-box { background: #1f2a36; color: var(--text-main); }
+
+        .custom-inp { width: 100%; padding: 15px; border-radius: 25px; background: rgba(0,0,0,0.03); border: 2px solid transparent; color: var(--text-heading); text-align: center; font-size: 24px; font-weight: 900; margin: 20px 0; outline: none; transition: 0.3s; }
+        [data-theme="dark"] .custom-inp { background: #2d3a4a; color: white; border-color: #4a5a6a; }
+
+        .grid-container { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; overflow-y: auto; padding: 5px; flex:1; max-height: 60vh; }
+        .grid-item { aspect-ratio: 1; background: #f7fafc; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #718096; cursor: pointer; border: 1px solid #edf2f7; font-weight: 600; }
+        [data-theme="dark"] .grid-item { background: #2d3a4a; color: #a0aec0; border-color: #3e4c5c; }
+        .grid-item.done { background: #ebf8ff; color: var(--ks-color); border-color: var(--ks-color); }
+        .grid-item.right { background: #f0fff4; color: var(--green); border-color: var(--green); }
+        .grid-item.wrong { background: #fff5f5; color: var(--wrong); border-color: var(--wrong); }
+        .close-btn { width: 100%; padding: 12px; margin-top: 15px; border-radius: 15px; border: none; background: #f1f5f9; color: var(--text-main); font-weight: bold; cursor: pointer; flex-shrink: 0;}
+
+        .note-pad { width: 100%; height: 75vh; background: #fffdfa; border: 1px solid #e2e8f0; border-radius: 20px; color: #2d3748; padding: 40px; font-size: 1.1rem; line-height: 1.8; outline: none; resize: none; font-family: "Georgia", "Times New Roman", serif; }
+
+        .chart-container { width: 100%; height: 200px; margin: 20px 0; }
+
+        #ai-report-modal .modal-box {
+            max-width: 1000px;
+            width: 95%;
+            font-size: 0.9rem;
+        }
+        #ai-report-modal #ai-report-content {
+            font-size: 0.85rem;
+            line-height: 1.6;
+        }
+
+        @media (max-width: 768px) { 
+            .top-bar { opacity: 1; background: rgba(255,255,255,0.8); } 
+            .sidebar { transform: translateX(-100%); width: 280px; position: fixed; }
+            .sidebar.active { transform: translateX(0); }
+            .main-area { margin-left: 0; width: 100%; }
+            .q-card { margin: 10px 0 110px 0; } 
+            .footer { bottom: 20px; width: 95%; } 
+            .grid-container { gap: 3px; }
+            .grid-item { font-size: 10px; }
+            .toggle-btn { padding: 12px 16px; } /* 增强移动端触摸 */
+        }
+        @media (min-width: 769px) {
+            .sidebar.collapsed { transform: translateX(-100%); }
+            .main-area.shifted { margin-left: 300px; width: calc(100% - 300px); }
+            .main-area.full { margin-left: 0; width: 100%; }
+        }
+        @media (orientation: landscape) and (max-height: 600px) {
+            .footer { bottom: 10px; }
+            .q-card { margin-bottom: 80px; }
+        }
+    </style>
+</head>
+<body data-theme="light">
+    <div id="bubble-container" style="position:fixed; width:100%; height:100%; pointer-events:none; z-index:0;"></div>
+
+    <div class="top-bar">
+        <button class="toggle-btn" onclick="toggleSidebar()">≡</button>
+        <div class="zoom-control">
+            <span style="font-size:14px;">Aa</span>
+            <input type="range" class="zoom-slider" min="0.8" max="1.4" step="0.1" value="1.0" oninput="updateZoom(this.value)">
+            <span id="zoom-val">100%</span>
+        </div>
+    </div>
+
+    <div style="position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.3); z-index:150; display:none;" id="mask-overlay" onclick="closeSidebar()"></div>
+    
+    <div id="fab-card" class="glass-box">0<span>正确率0%</span></div>
+
+    <div id="login-screen">
+        <h1 class="login-title">GALAXY STUDY</h1>
+        <button class="start-btn" onclick="login()">开始学习</button>
+    </div>
+
+    <div class="app-wrapper" id="app-wrapper">
+        <div class="sidebar glass-box" id="sidebar">
+            <div class="user-card">
+                <div class="user-name">Study<br>Master</div>
+                <div class="user-role">保持专注 · 终身学习</div>
+            </div>
+            <div class="nav-item ai-indicator" style="margin-bottom: 15px;">
+                <span>🤖</span> <span style="font-weight:bold;">DeepSeek AI 已接入</span>
+            </div>
+            <div class="dark-mode-btn" onclick="toggleDarkMode()" id="darkModeBtnSide">
+                <span>🌙</span> 夜间模式
+            </div>
+            <div class="sidebar-timer-btn" onclick="openTimer()">
+                <span>⏳</span> <span id="timer-display">专注倒计时</span>
+            </div>
+            <div class="stat-container">
+                <div style="text-align:center; font-size:10px; color:var(--text-sub); margin-bottom:10px; letter-spacing:1px;">TODAY</div>
+                <div class="stat-grid">
+                    <div class="stat-cell"><div class="stat-val" id="st-daily-count">0</div><div class="stat-key">题数</div></div>
+                    <div class="stat-cell"><div class="stat-val" id="st-daily-time">0</div><div class="stat-key">分钟</div></div>
+                </div>
+            </div>
+            <button class="checkin-btn" id="checkin-btn" onclick="doCheckIn()">📅 学满60分钟打卡</button>
+            <div class="calendar-link" onclick="openCalendar()" style="cursor:pointer; color:var(--ks-color); margin-bottom:10px;">查看打卡记录</div>
+            <button class="backup-btn" onclick="openBackup()">💾 数据备份/恢复</button>
+            <div class="mode-selector">
+                <button class="mode-btn active" id="mode-practice" onclick="setMode('practice')">📝 练习</button>
+                <button class="mode-btn" id="mode-flash" onclick="setMode('flash')">⚡ 快刷</button>
+                <button class="mode-btn" id="mode-exam" onclick="setMode('exam')">⏱️ 考试</button>
+                <button class="mode-btn" id="mode-read" onclick="setMode('read')">📖 背诵</button>
+            </div>
+            <div class="nav-item active" id="nav-exam" onclick="switchView('exam')">📝 刷题空间</div>
+            <div class="nav-item" id="nav-lib" onclick="switchView('lib')">📂 题库管理</div>
+            <div class="nav-item" id="nav-fav" onclick="switchView('fav')">⭐ 收藏题集</div>
+            <div class="nav-item" id="nav-note" onclick="switchView('note')">📒 学习笔记</div>
+            <div class="nav-item" id="nav-ai" onclick="showAIReport()">🤖 AI复盘报告</div>
+            <div class="nav-item" id="nav-ai-config" onclick="openAIConfig()">🔧 AI配置</div>
+            <!-- 已按要求移除 AI生成复习题 按钮 -->
+            <div style="margin-top:auto"><div class="nav-item" onclick="logout()" style="color:var(--wrong); justify-content:center;">🚪 退出</div></div>
+        </div>
+
+        <div class="main-area shifted" id="main-area">
+            <div class="scroll-content">
+                <div id="view-exam" class="view-section active">
+                    <div id="no-lib-tip" class="upload-hero glass-box" onclick="switchView('lib')" style="display:none">
+                        <div style="font-size:50px; margin-bottom:15px; opacity:0.5;">📚</div>
+                        <h2 style="margin-bottom:10px; font-weight:800;">暂无题库</h2>
+                        <p style="color:var(--text-sub)">请前往题库管理上传 Word/PDF 文档</p>
+                    </div>
+                    <div id="q-box" style="display:none"><div class="q-card glass-box" id="q-render"></div></div>
+                </div>
+
+                <div id="view-lib" class="view-section hidden">
+                    <div class="upload-hero glass-box" onclick="document.getElementById('fileInput').click()">
+                        <div style="font-size:50px; margin-bottom:15px; color:var(--ks-color);">➕</div>
+                        <h2 style="font-weight:800;">上传题库 (Word/PDF)</h2>
+                        <p style="font-size:0.85rem; margin-top:10px; color:var(--text-sub);">支持 .docx .pdf 智能识别题目</p>
+                    </div>
+                    <input type="file" id="fileInput" accept=".docx,.pdf" style="display:none" onchange="handleFile(this.files[0])">
+                    <h3 style="margin:30px 0 15px 0; font-size:0.8rem; color:var(--text-sub); text-transform:uppercase; letter-spacing:1px;">已导入题库</h3>
+                    <div id="bank-list"></div>
+                </div>
+
+                <div id="view-fav" class="view-section hidden">
+                    <h2 style="color:var(--gold); margin-bottom:20px; font-weight:800;">⭐ 收藏题集</h2>
+                    <div id="fav-hero" class="upload-hero glass-box" onclick="startFavReview()" style="display:none; border-color:var(--gold);">
+                        <div style="font-size:50px; margin-bottom:15px;">💪</div>
+                        <div style="font-weight:800; font-size:1.3rem;">开始复习收藏题</div>
+                        <div style="font-size:0.9rem; color:var(--text-sub); margin-top:10px;">点击即判分 · 快速复习</div>
+                    </div>
+                    <div id="fav-empty" style="text-align:center; color:var(--text-sub); margin-top:100px;">暂无收藏的题目</div>
+                </div>
+
+                <div id="view-note" class="view-section hidden">
+                    <h2 style="color:var(--ks-color); margin-bottom:20px; font-weight:800;">📒 学习笔记</h2>
+                    <textarea id="my-note" class="note-pad" placeholder="记录知识点..." oninput="saveNote()"></textarea>
+                </div>
+            </div>
+
+            <div id="footer" class="footer hidden">
+                <button class="foot-btn" onclick="prevQ()">◀</button>
+                <button class="foot-btn foot-main" id="sub-btn" onclick="submitAns()">✨ 提交</button>
+                <button class="foot-btn princess-btn" id="magic-hint-btn" onclick="magicHint()">💡</button>
+                <button class="foot-btn" onclick="toggleFav()">⭐</button>
+                <button class="foot-btn" onclick="nextQ()">▶</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 模态框 (与原始一致) -->
+    <div class="modal-mask" id="backup-modal" onclick="if(event.target===this) this.style.display='none'">
+        <div class="modal-box glass-box">
+            <h2 style="margin-top:0;">💾 数据备份</h2>
+            <textarea id="backup-str" style="width:100%; height:100px; border-radius:10px; border:1px solid #eee; padding:10px; margin:15px 0;"></textarea>
+            <div style="display:flex; gap:10px;">
+                <button onclick="exportData()" class="mode-btn active" style="flex:1;">复制导出</button>
+                <button onclick="importData()" class="mode-btn" style="flex:1;">粘贴导入</button>
+            </div>
+            <button class="close-btn" onclick="document.getElementById('backup-modal').style.display='none'">关闭</button>
+        </div>
+    </div>
+
+    <div class="modal-mask" id="timer-modal" onclick="if(event.target===this) this.style.display='none'">
+        <div class="modal-box glass-box">
+            <h2 style="margin-top:0;">⏱️ 专注时间</h2>
+            <input type="number" id="time-inp" class="custom-inp" placeholder="60">
+            <button onclick="startTimer()" style="width:100%; padding:15px; border-radius:20px; background:var(--ks-color); color:white; font-weight:bold;">开始计时</button>
+        </div>
+    </div>
+
+    <div class="modal-mask" id="calendar-modal" onclick="if(event.target===this) this.style.display='none'">
+        <div class="modal-box glass-box">
+            <h2 style="margin-top:0; color:var(--gold);">🏆 打卡日历</h2>
+            <div id="calendar-grid" style="display:grid; grid-template-columns:repeat(5,1fr); gap:10px;"></div>
+            <button class="close-btn" onclick="document.getElementById('calendar-modal').style.display='none'">关闭</button>
+        </div>
+    </div>
+
+    <div class="modal-mask" id="card-modal" onclick="if(event.target===this) this.style.display='none'">
+        <div class="modal-box glass-box" style="max-width:600px; display: flex; flex-direction: column;">
+            <h2 style="margin-top:0;">🧩 答题卡</h2>
+            <div id="grid-container" class="grid-container"></div>
+            <button class="close-btn" onclick="document.getElementById('card-modal').style.display='none'">关闭</button>
+            <button class="ai-btn" onclick="showAIReport()" style="margin-top:10px; align-self: center;">📊 查看AI考试复盘</button>
+        </div>
+    </div>
+
+    <div class="modal-mask" id="score-modal" onclick="if(event.target===this) this.style.display='none'">
+        <div class="modal-box glass-box">
+            <h2 style="margin-top:0; color:var(--ks-color);">📄 考试成绩</h2>
+            <div id="score-content" style="font-size:1.2rem; margin:20px 0;"></div>
+            <button onclick="document.getElementById('score-modal').style.display='none'" style="width:100%; padding:12px; border-radius:18px; border:none; background:#f0f0f0;">关闭</button>
+        </div>
+    </div>
+
+    <div class="modal-mask" id="ai-report-modal" onclick="if(event.target===this) this.style.display='none'">
+        <div class="modal-box glass-box">
+            <h2 style="margin-top:0; color:var(--ks-color);">📊 AI 学习报告</h2>
+            <div id="ai-report-content" style="max-height:60vh; overflow-y:auto; text-align:left; white-space:pre-wrap;"></div>
+            <div class="chart-container" id="score-chart-container" style="display:none;">
+                <canvas id="score-chart"></canvas>
+            </div>
+            <button class="close-btn" onclick="document.getElementById('ai-report-modal').style.display='none'">关闭</button>
+        </div>
+    </div>
+
+    <div class="modal-mask" id="ai-config-modal" onclick="if(event.target===this) this.style.display='none'">
+        <div class="modal-box glass-box">
+            <h2 style="margin-top:0;">🔧 AI 配置</h2>
+            <p style="color:var(--text-sub); font-size:0.9rem;">填写自定义API信息，留空则使用默认DeepSeek AI。</p>
+            <input type="text" id="ai-api-url" class="custom-inp" placeholder="API地址，如 https://api.openai.com/v1/chat/completions" style="font-size:14px;">
+            <input type="text" id="ai-model" class="custom-inp" placeholder="模型名称，如 gpt-3.5-turbo" style="font-size:14px;">
+            <input type="text" id="ai-key" class="custom-inp" placeholder="API Key" style="font-size:14px;">
+            <div style="display:flex; gap:10px; margin-top:15px;">
+                <button onclick="saveAIConfig()" class="mode-btn active" style="flex:1;">保存配置</button>
+                <button onclick="clearAIConfig()" class="mode-btn" style="flex:1;">恢复默认</button>
+            </div>
+            <button class="close-btn" onclick="document.getElementById('ai-config-modal').style.display='none'">关闭</button>
+        </div>
+    </div>
+
+    <div id="loading-toast" style="position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); background:rgba(0,0,0,0.8); color:white; padding:10px 20px; border-radius:30px; z-index:9999; display:none;">⏳ AI思考中...</div>
+
+    <script>
+        // ---------- 全局变量 ----------
+        let library = []; 
+        let curBankId = null;
+        let userProg = {}; 
+        let userData = { 
+            notebook: '', 
+            stats: { dailyCount: 0, dailyTime: 0, lastDate: new Date().toDateString() }, 
+            checkins: [] 
+        };
+        let curMode = 'practice'; 
+        let isFavMode = false; 
+        let favList = []; 
+        let favIdx = 0; 
+        let tempChoice = null; 
+        let tInt = null;
+        let isExamFinished = false; 
+        let aiAnswers = {}; 
+        let aiReport = {};
+        let userAIConfig = null;
+        let examHistory = {}; 
+
+        // ----- 新增：AI 忙碌标志，用于自动刷新判断 -----
+        let aiPendingCount = 0;
+
+        // ---------- 工具函数 ----------
+        function createBubbles() {
+            for (let i = 0; i < 25; i++) {
+                let b = document.createElement('div');
+                b.className = 'bubble';
+                let size = Math.random() * 80 + 20;
+                b.style.width = size + 'px'; b.style.height = size + 'px';
+                b.style.left = Math.random() * 100 + '%';
+                b.style.animationDuration = (Math.random() * 15 + 10) + 's';
+                b.style.animationDelay = Math.random() * 5 + 's';
+                document.getElementById('bubble-container').appendChild(b);
+            }
+        }
+        createBubbles();
+
+        function toggleDarkMode() {
+            let theme = document.body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+            document.body.setAttribute('data-theme', theme);
+            let btn = document.getElementById('darkModeBtnSide');
+            btn.innerHTML = theme === 'dark' ? '<span>☀️</span> 白天模式' : '<span>🌙</span> 夜间模式';
+        }
+
+        function updateZoom(val) { 
+            document.documentElement.style.setProperty('--content-scale', val); 
+            document.getElementById('zoom-val').innerText = Math.round(val * 100) + '%'; 
+        }
+
+        function toggleSidebar() { 
+            let sb = document.getElementById('sidebar');
+            let ma = document.getElementById('main-area');
+            let mask = document.getElementById('mask-overlay');
+            if (window.innerWidth <= 768) {
+                sb.classList.toggle('active');
+                mask.style.display = sb.classList.contains('active') ? 'block' : 'none';
+            } else {
+                sb.classList.toggle('collapsed');
+                if (sb.classList.contains('collapsed')) { 
+                    ma.classList.remove('shifted'); 
+                    ma.classList.add('full'); 
+                } else { 
+                    ma.classList.remove('full'); 
+                    ma.classList.add('shifted'); 
+                }
+            }
+        }
+
+        function closeSidebar() { 
+            if (window.innerWidth <= 768) {
+                document.getElementById('sidebar').classList.remove('active');
+                document.getElementById('mask-overlay').style.display = 'none';
+            }
+        }
+
+        // ---------- 数据持久化 ----------
+        function saveAll() { 
+            localStorage.setItem('galaxy_data_user', JSON.stringify({ prog: userProg, data: userData, curId: curBankId }));
+            localStorage.setItem('galaxy_ai_answers', JSON.stringify(aiAnswers));
+            localStorage.setItem('galaxy_ai_report', JSON.stringify(aiReport));
+            localStorage.setItem('galaxy_exam_history', JSON.stringify(examHistory));
+        }
+
+        // 保存当前会话状态（用于自动刷新恢复）
+        function saveSessionState() {
+            let state = {
+                curMode, curBankId, tempChoice, isExamFinished, isFavMode, favList, favIdx,
+                idx: curBankId && userProg[curBankId] ? userProg[curBankId].idx : 0
+            };
+            localStorage.setItem('galaxy_session_state', JSON.stringify(state));
+        }
+
+        // 恢复会话状态（在loadAllData之后调用）
+        function restoreSessionState() {
+            let raw = localStorage.getItem('galaxy_session_state');
+            if (!raw) return;
+            try {
+                let s = JSON.parse(raw);
+                if (s.curBankId && library.find(b => b.id === s.curBankId)) {
+                    curMode = s.curMode || 'practice';
+                    curBankId = s.curBankId;
+                    tempChoice = s.tempChoice || null;
+                    isExamFinished = s.isExamFinished || false;
+                    isFavMode = s.isFavMode || false;
+                    favList = s.favList || [];
+                    favIdx = s.favIdx || 0;
+                    if (userProg[curBankId]) userProg[curBankId].idx = s.idx || 0;
+                    // 重新渲染当前视图
+                    if (!document.getElementById('view-exam').classList.contains('hidden')) {
+                        renderQ();
+                    }
+                }
+                localStorage.removeItem('galaxy_session_state');
+            } catch (e) {}
+        }
+
+        function loadAllData() {
+            if (localStorage.getItem('galaxy_lib')) library = JSON.parse(localStorage.getItem('galaxy_lib'));
+            if (localStorage.getItem('galaxy_data_user')) {
+                let d = JSON.parse(localStorage.getItem('galaxy_data_user'));
+                userProg = d.prog || {}; 
+                userData = d.data || userData; 
+                curBankId = d.curId || (library.length ? library[0].id : null);
+                if (!userData.checkins) userData.checkins = [];
+                if (!userData.stats.lastDate) userData.stats.lastDate = new Date().toDateString();
+            }
+            if (localStorage.getItem('galaxy_ai_answers')) aiAnswers = JSON.parse(localStorage.getItem('galaxy_ai_answers')) || {};
+            if (localStorage.getItem('galaxy_ai_report')) aiReport = JSON.parse(localStorage.getItem('galaxy_ai_report')) || {};
+            if (localStorage.getItem('galaxy_ai_config')) {
+                try {
+                    userAIConfig = JSON.parse(localStorage.getItem('galaxy_ai_config'));
+                } catch (e) { userAIConfig = null; }
+            }
+            if (localStorage.getItem('galaxy_exam_history')) examHistory = JSON.parse(localStorage.getItem('galaxy_exam_history')) || {};
+            document.getElementById('my-note').value = userData.notebook;
+            updateStat(); 
+            renderBankList();
+            if (curBankId && library.find(b => b.id === curBankId)) { 
+                loadBank(curBankId); 
+            } else { 
+                document.getElementById('no-lib-tip').style.display = 'block'; 
+                document.getElementById('footer').classList.add('hidden'); 
+            }
+            updateFloatingStats();
+            checkFav();
+        }
+
+        function login() {
+            document.getElementById('login-screen').style.display = 'none';
+            document.querySelector('.app-wrapper').style.display = 'flex';
+            loadAllData();
+            restoreSessionState(); // 恢复可能存在的会话状态（来自自动刷新）
+            // 执行每日首次自动刷新检查
+            performDailyFirstRefresh();
+            setInterval(() => { 
+                if (!document.hidden) { 
+                    let today = new Date().toDateString();
+                    if (userData.stats.lastDate !== today) { 
+                        userData.stats.dailyCount = 0; 
+                        userData.stats.dailyTime = 0; 
+                        userData.stats.lastDate = today; 
+                        saveAll(); 
+                    }
+                    userData.stats.dailyTime++; 
+                    if (userData.stats.dailyTime % 60 === 0) { saveAll(); updateStat(); } 
+                } 
+            }, 1000);
+        }
+
+        function logout() { location.reload(); }
+
+        // ---------- 侧边栏统计与打卡 ----------
+        function updateStat() { 
+            let min = Math.floor(userData.stats.dailyTime / 60);
+            document.getElementById('st-daily-count').innerText = userData.stats.dailyCount; 
+            document.getElementById('st-daily-time').innerText = min; 
+            let btn = document.getElementById('checkin-btn');
+            let today = new Date().toDateString();
+            if (userData.checkins.includes(today)) { 
+                btn.innerText = "✅ 今日已打卡"; 
+                btn.classList.add('active'); 
+            } else if (min >= 60) { 
+                btn.innerText = "🎉 可打卡"; 
+                btn.classList.add('active'); 
+            } else { 
+                btn.innerText = `📅 需60分钟 (${min}/60)`; 
+                btn.classList.remove('active'); 
+            }
+        }
+
+        function doCheckIn() {
+            let min = Math.floor(userData.stats.dailyTime / 60);
+            if (min < 60) return alert("加油！学满60分钟再来~");
+            let today = new Date().toDateString();
+            if (userData.checkins.includes(today)) return alert("今天已打卡");
+            userData.checkins.push(today); 
+            saveAll();
+            confetti({ particleCount: 200, spread: 360, origin: { y: 0.6 } });
+            updateStat(); 
+            alert("打卡成功！");
+        }
+
+        function openCalendar() {
+            let grid = document.getElementById('calendar-grid'); 
+            grid.innerHTML = '';
+            [...userData.checkins].reverse().forEach(dStr => {
+                let d = new Date(dStr);
+                grid.innerHTML += `<div style="background:var(--gold); color:white; padding:8px; border-radius:10px; text-align:center;">${d.getMonth() + 1}.${d.getDate()}</div>`;
+            });
+            document.getElementById('calendar-modal').style.display = 'flex';
+        }
+
+        // ---------- AI配置功能 ----------
+        function openAIConfig() {
+            if (userAIConfig) {
+                document.getElementById('ai-api-url').value = userAIConfig.url || '';
+                document.getElementById('ai-model').value = userAIConfig.model || '';
+                document.getElementById('ai-key').value = userAIConfig.key || '';
+            } else {
+                document.getElementById('ai-api-url').value = '';
+                document.getElementById('ai-model').value = '';
+                document.getElementById('ai-key').value = '';
+            }
+            document.getElementById('ai-config-modal').style.display = 'flex';
+            closeSidebar();
+        }
+
+        function saveAIConfig() {
+            let url = document.getElementById('ai-api-url').value.trim();
+            let model = document.getElementById('ai-model').value.trim();
+            let key = document.getElementById('ai-key').value.trim();
+            if (url || model || key) {
+                userAIConfig = { url, model, key };
+            } else {
+                userAIConfig = null;
+            }
+            localStorage.setItem('galaxy_ai_config', JSON.stringify(userAIConfig));
+            alert('AI配置已保存！');
+            document.getElementById('ai-config-modal').style.display = 'none';
+        }
+
+        function clearAIConfig() {
+            userAIConfig = null;
+            localStorage.removeItem('galaxy_ai_config');
+            document.getElementById('ai-api-url').value = '';
+            document.getElementById('ai-model').value = '';
+            document.getElementById('ai-key').value = '';
+            alert('已恢复默认AI配置');
+            document.getElementById('ai-config-modal').style.display = 'none';
+        }
+
+        // ---------- 题库管理 ----------
+        async function handleFile(f) {
+            if (!f) return;
+            document.getElementById('loading-toast').style.display = 'block';
+            let fileName = f.name;
+            let ext = fileName.split('.').pop().toLowerCase();
+            let questions = [];
+            if (ext === 'docx') {
+                let r = new FileReader();
+                r.onload = async (e) => {
+                    let zip = await JSZip.loadAsync(e.target.result);
+                    let xml = await zip.file("word/document.xml").async("string");
+                    questions = parseDocxXML(xml);
+                    finishImport(questions, fileName);
+                };
+                r.readAsArrayBuffer(f);
+            } else if (ext === 'pdf') {
+                let reader = new FileReader();
+                reader.onload = async (e) => {
+                    let pdfData = new Uint8Array(e.target.result);
+                    let pdf = await pdfjsLib.getDocument({ data: pdfData }).promise;
+                    let fullText = '';
+                    for (let i = 1; i <= pdf.numPages; i++) {
+                        let page = await pdf.getPage(i);
+                        let textContent = await page.getTextContent();
+                        fullText += textContent.items.map(s => s.str).join(' ') + '\n';
+                    }
+                    questions = parseText(fullText);
+                    finishImport(questions, fileName);
+                };
+                reader.readAsArrayBuffer(f);
+            } else {
+                alert('不支持的文件类型');
+                document.getElementById('loading-toast').style.display = 'none';
+            }
+        }
+
+        function parseDocxXML(xml) {
+            let doc = new DOMParser().parseFromString(xml, "text/xml");
+            let ps = doc.getElementsByTagName("w:p");
+            let txt = "";
+            for (let i = 0; i < ps.length; i++) {
+                let ts = ps[i].getElementsByTagName("w:t");
+                for (let j = 0; j < ts.length; j++) txt += ts[j].textContent;
+                txt += "\n";
+            }
+            return parseText(txt);
+        }
+
+        function parseText(txt) {
+            txt = txt.replace(/\\/g, '');
+            txt = txt.replace(/\*\*/g, '');
+            txt = txt.replace(/\u00A0/g, ' ');
+            txt = txt.replace(/[ \t]+/g, ' ').replace(/\n\s+/g, '\n');
+            txt = txt.replace(/\( ?\d+~\d+ ?共用备选答案\)/g, '')
+                     .replace(/选项[:：]/g, ' ')
+                     .replace(/([A-E])[\.、]/g, '\n$1.')
+                     .replace(/答案[:：]/g, '\n答案：')
+                     .replace(/解析[:：]/g, '\n解析：');
+
+            txt = '\n' + txt;
+            let qs = [];
+            let blocks = txt.split(/(?=\n\s*(?:\d+[\.、）)）]|第\d+题)\s*)/g);
+            
+            blocks.forEach(b => {
+                b = b.trim(); 
+                if (!b || b.length < 5) return;
+                let q = { q: '', opts: {}, ans: '', exp: '暂无' };
+                
+                let ansMatch = b.match(/(?:答案|正确答案|标准答案|key|参考答案)[:：\s]*([A-E][A-E\s]*)/i);
+                if (ansMatch) { 
+                    q.ans = ansMatch[1].replace(/\s/g, '').toUpperCase(); 
+                    b = b.replace(ansMatch[0], ''); 
+                }
+                
+                let expMatch = b.match(/(?:解析|详解|解释|答案解析)[:：\s]*([\s\S]*?)(?=\n\s*(?:\d+[\.、)]|第\d+题|答案|$))/i);
+                if (expMatch) { 
+                    let expText = expMatch[1].trim();
+                    if (expText) q.exp = expText; 
+                    b = b.replace(expMatch[0], ''); 
+                } else {
+                    let simpleExp = b.match(/(?:解析|详解|解释|答案解析)[:：\s]*([\s\S]*)/i);
+                    if (simpleExp) {
+                        let expText = simpleExp[1].trim();
+                        if (expText) q.exp = expText;
+                        b = b.replace(simpleExp[0], '');
+                    }
+                }
+                
+                let lines = b.split('\n');
+                let qTextParts = [];
+                let inOptionBlock = false;
+                lines.forEach(l => {
+                    l = l.trim();
+                    if (!l) return;
+                    if (l.match(/^选项[:：]/i)) {
+                        inOptionBlock = true;
+                        return;
+                    }
+                    let optMatch = l.match(/^([A-E])[\.\s、）)）:]+(.*)/);
+                    if (optMatch) {
+                        q.opts[optMatch[1]] = optMatch[2].trim();
+                        inOptionBlock = true;
+                    } else {
+                        if (!inOptionBlock) qTextParts.push(l);
+                    }
+                });
+                
+                q.q = qTextParts.join('').replace(/\s+/g, ' ').trim();
+                q.q = q.q.replace(/^\d+[\.、）)）]\s*/, '');
+                
+                if (!q.ans && Object.keys(q.opts).length > 0) {
+                    let ansLine = b.match(/(?:答案|正确答案|标准答案|key|参考答案)[:：\s]*([A-E])/i);
+                    if (ansLine) q.ans = ansLine[1].toUpperCase();
+                }
+                
+                if (Object.keys(q.opts).length > 0 && q.ans) qs.push(q);
+            });
+            console.log('解析结果:', qs);
+            return qs;
+        }
+
+        function finishImport(qs, fileName) {
+            document.getElementById('loading-toast').style.display = 'none';
+            if (qs.length > 0) { 
+                let nb = { id: Date.now(), name: fileName, questions: qs }; 
+                library.push(nb); 
+                localStorage.setItem('galaxy_lib', JSON.stringify(library)); 
+                loadBank(nb.id); 
+                alert(`成功导入 ${qs.length} 题！`); 
+            } else alert("未识别到题目，请检查文档格式。");
+        }
+
+        function renderBankList() {
+            let html = library.map(b => {
+                let prog = userProg[b.id] || { history: {} };
+                let done = Object.keys(prog.history).length;
+                let correct = 0; 
+                Object.keys(prog.history).forEach(i => { if (prog.history[i] === b.questions[i].ans) correct++; });
+                let acc = done > 0 ? Math.round(correct / done * 100) : 0;
+                return `<div class="bank-item glass-box" onclick="loadBank(${b.id});switchView('exam')"><div style="flex:1"><div style="font-weight:bold;">${b.name}</div><div style="font-size:11px;">${b.questions.length} 题</div>${done > 0 ? `<span>正确率 ${acc}%</span>` : ''}</div><div style="display:flex;gap:12px;"><button onclick="resetBank(${b.id},event)">🔄</button><button onclick="delBank(${b.id},event)">🗑️</button></div></div>`;
+            }).join('');
+            document.getElementById('bank-list').innerHTML = html;
+        }
+
+        function resetBank(id, e) { 
+            e.stopPropagation(); 
+            if (confirm("重置进度？")) { 
+                if (userProg[id]) { 
+                    userProg[id].history = {}; 
+                    userProg[id].idx = 0; 
+                    if (aiAnswers[id]) delete aiAnswers[id];
+                    saveAll(); 
+                    renderBankList(); 
+                    if (curBankId === id) renderQ(); 
+                    checkFav();
+                } 
+            } 
+        }
+
+        function delBank(id, e) { 
+            e.stopPropagation(); 
+            if (confirm("删除？")) { 
+                library = library.filter(b => b.id !== id); 
+                localStorage.setItem('galaxy_lib', JSON.stringify(library)); 
+                loadAllData(); 
+            } 
+        }
+
+        function loadBank(id) { 
+            curBankId = id; 
+            tempChoice = null; 
+            isFavMode = false; 
+            if (!userProg[id]) userProg[id] = { idx: 0, history: {}, favs: [] }; 
+            document.getElementById('no-lib-tip').style.display = 'none'; 
+            document.getElementById('q-box').style.display = 'block'; 
+            document.getElementById('footer').classList.remove('hidden'); 
+            document.getElementById('fab-card').classList.remove('hidden'); 
+            saveAll(); 
+            renderQ(); 
+            renderBankList(); 
+            checkFav();
+        }
+
+        // ---------- 刷题核心 ----------
+        function setMode(m) { 
+            if (m === 'exam') {
+                if (confirm("开始新考试？")) { 
+                    userProg[curBankId].history = {}; 
+                    isExamFinished = false; 
+                    if (aiAnswers[curBankId]) delete aiAnswers[curBankId];
+                    saveAll(); 
+                } else return;
+            } else isExamFinished = false; 
+            curMode = m; 
+            tempChoice = null; 
+            document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active')); 
+            document.getElementById(`mode-${m}`).classList.add('active'); 
+            renderQ(); 
+            closeSidebar();
+        }
+
+        function switchView(v) { 
+            if (v !== 'exam') isFavMode = false; 
+            document.querySelectorAll('.view-section').forEach(e => e.classList.add('hidden')); 
+            document.getElementById(`view-${v}`).classList.remove('hidden'); 
+            document.querySelectorAll('.nav-item').forEach(e => e.classList.remove('active')); 
+            document.getElementById(`nav-${v}`).classList.add('active'); 
+            if (v === 'fav') checkFav(); 
+            if (v === 'exam') renderQ(); 
+            closeSidebar();
+        }
+
+        function renderQ() {
+            let bank = library.find(b => b.id === curBankId); 
+            if (!bank) return;
+            let realIdx, q, my, isFav;
+            if (isFavMode) {
+                if (favList.length === 0) { 
+                    alert("复习完啦！"); 
+                    return switchView('fav'); 
+                }
+                if (favIdx >= favList.length) favIdx = 0;
+                realIdx = favList[favIdx]; 
+                q = bank.questions[realIdx]; 
+                my = null; 
+                isFav = true;
+            } else {
+                realIdx = userProg[curBankId].idx; 
+                q = bank.questions[realIdx];
+                my = userProg[curBankId].history[realIdx]; 
+                isFav = (userProg[curBankId].favs || []).includes(realIdx);
+            }
+            let showAns = false;
+            if (curMode === 'read') showAns = true; 
+            else if ((curMode === 'flash' || curMode === 'practice' || isFavMode) && my) showAns = true; 
+            else if (curMode === 'exam' && isExamFinished) showAns = true; 
+            let subBtn = document.getElementById('sub-btn');
+            if (subBtn) {
+                if (curMode === 'exam') subBtn.innerText = isExamFinished ? "📝 已阅卷" : "🏁 交卷";
+                else subBtn.innerText = my ? "✨ 已提交" : "✨ 提交";
+            }
+            let starIcon = isFav ? '⭐' : '☆';
+            let html = `<div class="q-header"><div class="q-info">${isFavMode ? '⭐ 复习' : curMode} · ${isFavMode ? (favIdx + 1) : (realIdx + 1)}/${isFavMode ? favList.length : bank.questions.length}</div><div class="fav-star ${isFav ? 'active' : ''}" onclick="toggleFav(${realIdx})">${starIcon}</div></div><div class="q-text">${q.q}</div>`;
+            ['A', 'B', 'C', 'D', 'E'].forEach(o => {
+                if (q.opts[o]) {
+                    let cls = 'opt-btn';
+                    if (my === o) cls += ' choosing'; 
+                    if (curMode === 'practice' && !my && tempChoice === o) cls += ' choosing'; 
+                    if (showAns) { 
+                        if (o === q.ans) cls += ' correct'; 
+                        else if (my === o) cls += ' wrong'; 
+                    }
+                    html += `<div id="opt-${o}" class="${cls}" onclick="sel('${o}', ${realIdx})"><div class="opt-icon">${o}</div><div style="flex:1" class="opt-text">${q.opts[o]}</div></div>`;
+                }
+            });
+            if (showAns) {
+                if (q.exp && q.exp !== '暂无') {
+                    html += `<div class="analysis" style="display:block"><div style="color:var(--ks-color);font-weight:bold;">解析：${q.ans}</div><div>${q.exp}</div></div>`;
+                } else {
+                    html += `<div class="analysis" style="display:block"><div style="color:var(--ks-color);font-weight:bold;">答案：${q.ans}</div></div>`;
+                }
+            }
+            let aiText = (aiAnswers[curBankId] && aiAnswers[curBankId][realIdx]) ? aiAnswers[curBankId][realIdx] : '';
+            html += `<div class="ai-analysis" id="ai-analysis-${realIdx}" style="display:${aiText ? 'block' : 'none'}">${aiText}</div>`;
+            html += `<button class="ai-btn" onclick="askAI(${realIdx})" id="ai-btn-${realIdx}">🤖 AI 深度解析</button>`;
+            document.getElementById('q-render').innerHTML = html;
+            updateFloatingStats();
+        }
+
+        function sel(o, idx) {
+            if (isFavMode || curMode === 'flash') { 
+                if (!isFavMode && userProg[curBankId].history[idx]) return; 
+                if (!isFavMode) { 
+                    userProg[curBankId].history[idx] = o; 
+                    userData.stats.dailyCount++; 
+                    saveAll(); 
+                }
+                let q = library.find(b => b.id === curBankId).questions[idx];
+                let isCorrect = (o === q.ans);
+                let btn = document.getElementById(`opt-${o}`);
+                if (btn) {
+                    btn.classList.add(isCorrect ? 'correct' : 'wrong');
+                    let oldAnalysis = document.querySelector('.analysis');
+                    if (oldAnalysis) oldAnalysis.remove();
+                    let div = document.createElement('div'); 
+                    div.className = 'analysis'; 
+                    div.style.display = 'block';
+                    if (q.exp && q.exp !== '暂无') {
+                        div.innerHTML = `<div style="color:var(--ks-color);font-weight:bold;">解析：${q.ans}</div><div>${q.exp}</div>`;
+                    } else {
+                        div.innerHTML = `<div style="color:var(--ks-color);font-weight:bold;">答案：${q.ans}</div>`;
+                    }
+                    document.getElementById('q-render').appendChild(div);
+                    if (!isCorrect) { 
+                        document.getElementById(`opt-${q.ans}`)?.classList.add('correct'); 
+                    }
+                }
+                if (isCorrect) confetti({ particleCount: 50, spread: 50, origin: { y: 0.7 } });
+                if (!isFavMode) { updateStat(); renderBankList(); }
+                if (isFavMode) setTimeout(() => { nextQ() }, 1500);
+                return;
+            }
+            if (curMode === 'read') return;
+            if (curMode === 'practice' && userProg[curBankId].history[idx]) return; 
+            if (curMode === 'exam' && !isExamFinished) { 
+                userProg[curBankId].history[idx] = o; 
+                renderQ(); 
+            } else if (curMode === 'practice') { 
+                tempChoice = o; 
+                renderQ(); 
+            }
+        }
+
+        window.submitAns = function() {
+            console.log('submitAns called');
+            if (!curBankId || !library.find(b => b.id === curBankId)) {
+                alert('请先选择题库');
+                return;
+            }
+            if (curMode === 'exam') {
+                if (isExamFinished) return; 
+                if (confirm("确定交卷吗？")) {
+                    isExamFinished = true;
+                    let bank = library.find(b => b.id === curBankId);
+                    let prog = userProg[curBankId];
+                    let correct = 0, total = bank.questions.length;
+                    bank.questions.forEach((q, i) => { if (prog.history[i] && prog.history[i] === q.ans) correct++; });
+                    let score = Math.round(correct / total * 100);
+                    
+                    // 【修改1】考试模式提交后，将本次作答的题目数量计入每日统计
+                    let answeredCount = Object.keys(prog.history).length;
+                    userData.stats.dailyCount += answeredCount;
+                    saveAll();
+
+                    document.getElementById('score-content').innerHTML = `<div>总题数：${total}</div><div>正确：${correct}</div><div>作答：${answeredCount}</div><div style="font-size:2rem;">${score}分</div>`;
+                    document.getElementById('score-modal').style.display = 'flex';
+                    renderQ();
+                    finishExamBackground();
+                }
+                return;
+            }
+            if (curMode !== 'practice') return; 
+            let prog = userProg[curBankId]; 
+            if (prog.history[prog.idx]) return;
+            if (!tempChoice) return alert("请先选择");
+            prog.history[prog.idx] = tempChoice; 
+            userData.stats.dailyCount++;
+            if (tempChoice === library.find(b => b.id === curBankId).questions[prog.idx].ans) confetti({ particleCount: 100, spread: 80, origin: { y: 0.6 } });
+            tempChoice = null; 
+            saveAll(); 
+            renderQ(); 
+            updateStat(); 
+            renderBankList();
+        };
+
+        window.prevQ = function() {
+            console.log('prevQ called');
+            if (!curBankId || !library.find(b => b.id === curBankId)) {
+                alert('请先选择题库');
+                return;
+            }
+            if (isFavMode) {
+                if (favIdx > 0) favIdx--;
+            } else {
+                if (userProg[curBankId].idx > 0) userProg[curBankId].idx--;
+            }
+            tempChoice = null;
+            renderQ();
+            saveAll();
+        };
+
+        window.nextQ = function() {
+            console.log('nextQ called');
+            if (!curBankId || !library.find(b => b.id === curBankId)) {
+                alert('请先选择题库');
+                return;
+            }
+            if (isFavMode) {
+                if (favIdx < favList.length - 1) favIdx++;
+                else alert("复习完啦");
+            } else {
+                let b = library.find(x => x.id === curBankId);
+                if (userProg[curBankId].idx < b.questions.length - 1) {
+                    userProg[curBankId].idx++;
+                    saveAll();
+                } else if (curMode !== 'exam') {
+                    showFinal();
+                }
+            }
+            tempChoice = null;
+            renderQ();
+        };
+
+        window.toggleFav = function(idx) {
+            console.log('toggleFav called', idx);
+            if (!curBankId || !library.find(b => b.id === curBankId)) {
+                alert('请先选择题库');
+                return;
+            }
+            if (idx === undefined) idx = userProg[curBankId].idx;
+            let favs = userProg[curBankId].favs;
+            if (favs.includes(idx)) {
+                userProg[curBankId].favs = favs.filter(x => x !== idx);
+                if (isFavMode) {
+                    favList = favList.filter(x => x !== idx);
+                    if (favIdx >= favList.length) favIdx = Math.max(0, favList.length - 1);
+                    if (favList.length === 0) {
+                        isFavMode = false;
+                        alert("收藏清空!");
+                        switchView('fav');
+                        return;
+                    }
+                }
+            } else {
+                userProg[curBankId].favs.push(idx);
+            }
+            saveAll();
+            renderQ();
+            checkFav();
+        };
+
+        window.magicHint = function() {
+            console.log('magicHint called');
+            if (isFavMode) return alert("复习靠自己"); 
+            let bank = library.find(b => b.id === curBankId); 
+            if (!bank) return alert('请先选择题库');
+            let idx = userProg[curBankId].idx;
+            let ans = bank.questions[idx].ans; 
+            let cleanAns = ans.replace(/[^A-Za-z]/g, '').toUpperCase();
+            if (cleanAns.length > 1) cleanAns = cleanAns.charAt(0);
+            
+            let btn = document.getElementById('magic-hint-btn');
+            if (btn) {
+                btn.innerText = cleanAns;
+                setTimeout(() => { btn.innerText = '💡'; }, 2000);
+            }
+            
+            document.querySelectorAll('.opt-btn').forEach(btn => btn.classList.remove('magic-hint'));
+            
+            let target = document.getElementById(`opt-${cleanAns}`);
+            if (target) {
+                target.classList.add('magic-hint');
+                confetti({ particleCount: 50, spread: 60, origin: { y: 0.8 }, colors: ['#ffd700'] }); 
+                console.log('提示答案成功：', cleanAns);
+            } else {
+                let found = false;
+                ['A','B','C','D','E'].forEach(l => {
+                    let opt = document.getElementById(`opt-${l}`);
+                    if (opt && ans.includes(l)) {
+                        opt.classList.add('magic-hint');
+                        found = true;
+                    }
+                });
+                if (found) {
+                    confetti({ particleCount: 50, spread: 60, origin: { y: 0.8 }, colors: ['#ffd700'] });
+                    console.log('通过包含匹配提示答案');
+                } else {
+                    let availableIds = [];
+                    ['A','B','C','D','E'].forEach(l => {
+                        if (document.getElementById(`opt-${l}`)) availableIds.push(`opt-${l}`);
+                    });
+                    alert('未找到答案选项，原始答案：' + ans + '，清洗后：' + cleanAns + '\n当前可用选项：' + (availableIds.length ? availableIds.join(', ') : '无'));
+                    console.warn('magicHint失败，答案:', ans, '清洗后:', cleanAns, '可用选项:', availableIds);
+                }
+            }
+        };
+
+        // 后台执行AI复盘 (简化版：只做简单预测和分数记录)
+        async function finishExamBackground() {
+            let bank = library.find(b => b.id === curBankId);
+            let prog = userProg[curBankId];
+            let correct = 0, total = bank.questions.length, done = 0;
+            let wrongIndices = [];
+            bank.questions.forEach((q, i) => { 
+                if (prog.history[i]) { 
+                    done++; 
+                    if (prog.history[i] === q.ans) correct++; 
+                    else wrongIndices.push(i); 
+                } 
+            });
+            let score = Math.round(correct / total * 100);
+            if (!examHistory[curBankId]) examHistory[curBankId] = [];
+            examHistory[curBankId].push({ date: new Date().toLocaleString(), score });
+            saveAll();
+
+            // 简化 prompt：只做分数预测和简单分析
+            let prompt = `我刚刚完成一次考试，共${total}题，正确${correct}题，错误${wrongIndices.length}题。请根据本次表现，预测我下次考试可能得多少分（范围），并给出简单的学习建议。`;
+            try {
+                aiPendingCount++;
+                let report = await callAI(prompt);
+                aiReport[curBankId] = report;
+                saveAll();
+            } catch (e) {
+                console.error('AI复盘失败', e);
+                aiReport[curBankId] = 'AI复盘生成失败，请稍后重试。';
+            } finally {
+                aiPendingCount--;
+            }
+        }
+
+        function renderScoreChart(bankId) {
+            let ctx = document.getElementById('score-chart').getContext('2d');
+            let data = examHistory[bankId];
+            let labels = data.map((item, index) => `第${index+1}次`);
+            let scores = data.map(item => item.score);
+            if (window.scoreChart) window.scoreChart.destroy();
+            window.scoreChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: '分数 (正确率%)',
+                        data: scores,
+                        borderColor: 'rgb(75, 192, 192)',
+                        tension: 0.1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: { y: { beginAtZero: true, max: 100 } }
+                }
+            });
+        }
+
+        function showAIReport() {
+            let report = aiReport[curBankId] || '暂无AI复盘，请先完成一次考试。';
+            document.getElementById('ai-report-content').innerText = report;
+            if (examHistory[curBankId] && examHistory[curBankId].length > 1) {
+                document.getElementById('score-chart-container').style.display = 'block';
+                renderScoreChart(curBankId);
+            } else {
+                document.getElementById('score-chart-container').style.display = 'none';
+            }
+            document.getElementById('ai-report-modal').style.display = 'flex';
+        }
+
+        // 【删除】AI生成复习题功能（已移除）
+
+        function showCard() {
+            let bank = library.find(b => b.id === curBankId);
+            if (!bank) return;
+            let grid = document.getElementById('grid-container'); 
+            grid.innerHTML = '';
+            let prog = userProg[curBankId];
+            let list = isFavMode ? favList : bank.questions.map((_, i) => i);
+            list.forEach((realIdx, i) => {
+                let q = bank.questions[realIdx];
+                let cls = 'grid-item';
+                // 【修改6】考试模式未结束时，答题卡不显示对错，只显示已答
+                if (!isFavMode && prog.history[realIdx]) {
+                    if (curMode === 'exam' && !isExamFinished) {
+                        cls += ' done';   // 只标记已答，不区分对错
+                    } else {
+                        cls += (prog.history[realIdx] === q.ans) ? ' right' : ' wrong';
+                    }
+                } else if (!isFavMode && realIdx === prog.idx) {
+                    cls += ' done';
+                }
+                grid.innerHTML += `<div class="${cls}" onclick="jumpTo(${isFavMode ? i : realIdx})">${i + 1}</div>`;
+            });
+            document.getElementById('card-modal').style.display = 'flex';
+        }
+
+        function jumpTo(i) { 
+            if (isFavMode) favIdx = i;
+            else userProg[curBankId].idx = i; 
+            tempChoice = null;
+            saveAll(); 
+            renderQ(); 
+            document.getElementById('card-modal').style.display = 'none'; 
+        }
+
+        function updateFloatingStats() {
+            if (!curBankId) return;
+            let bank = library.find(b => b.id === curBankId);
+            if (!bank) return;
+            let prog = userProg[curBankId] || { history: {} };
+            let total = bank.questions.length;
+            let done = Object.keys(prog.history).length;
+            let correct = 0;
+            bank.questions.forEach((q, i) => { if (prog.history[i] === q.ans) correct++; });
+            // 【修改6】考试模式未结束时，悬浮球只显示答题数/总数，不显示正确率
+            if (curMode === 'exam' && !isExamFinished) {
+                document.getElementById('fab-card').innerHTML = `${done}<span>${done}/${total}</span>`;
+            } else {
+                let rate = done > 0 ? Math.round(correct / done * 100) : 0;
+                document.getElementById('fab-card').innerHTML = `${done}<span>正确率${rate}%</span>`;
+            }
+        }
+
+        // ---------- 其他功能 ----------
+        function openTimer() { 
+            document.getElementById('timer-modal').style.display = 'flex'; 
+            closeSidebar(); 
+        }
+
+        function startTimer() { 
+            let min = document.getElementById('time-inp').value; 
+            if (!min) return; 
+            document.getElementById('timer-modal').style.display = 'none'; 
+            let s = min * 60; 
+            let update = () => { 
+                document.getElementById('timer-display').innerText = Math.floor(s / 60) + ':' + (s % 60).toString().padStart(2, '0'); 
+            };
+            update();
+            tInt = setInterval(() => { 
+                s--; 
+                update(); 
+                if (s <= 0) { 
+                    clearInterval(tInt); 
+                    showFinal(); 
+                } 
+            }, 1000); 
+        }
+
+        function showFinal() { 
+            confetti({ particleCount: 300, spread: 180, origin: { y: 0.6 } }); 
+            for (let i = 0; i < 30; i++) { 
+                let l = document.createElement('div'); 
+                l.className = 'bubble'; 
+                l.style.left = Math.random() * 100 + '%'; 
+                l.style.animation = `rise ${6 + Math.random() * 5}s linear forwards`; 
+                document.body.appendChild(l); 
+            }
+            setTimeout(() => { 
+                document.querySelectorAll('.bubble').forEach(e => e.remove()); 
+            }, 6000);
+        }
+
+        function saveNote() { 
+            userData.notebook = document.getElementById('my-note').value; 
+            saveAll(); 
+        }
+
+        function openBackup() {
+            document.getElementById('backup-modal').style.display = 'flex';
+            let allData = {};
+            for (let i = 0; i < localStorage.length; i++) { 
+                let key = localStorage.key(i); 
+                if (key.startsWith('galaxy_')) allData[key] = localStorage.getItem(key); 
+            }
+            document.getElementById('backup-str').value = JSON.stringify(allData);
+        }
+
+        function exportData() { 
+            let t = document.getElementById("backup-str"); 
+            t.select(); 
+            document.execCommand("copy"); 
+            alert("已复制！"); 
+        }
+
+        function importData() { 
+            try { 
+                let d = JSON.parse(document.getElementById("backup-str").value); 
+                for (let k in d) localStorage.setItem(k, d[k]); 
+                alert("导入成功！"); 
+                location.reload(); 
+            } catch (e) { 
+                alert("格式错误"); 
+            } 
+        }
+
+        // AI 调用函数（优化错误处理，增加超时）
+        async function callAI(prompt) {
+            let url, model, key;
+            if (userAIConfig && userAIConfig.url) {
+                url = userAIConfig.url;
+                model = userAIConfig.model || 'deepseek-v3.2';
+                key = userAIConfig.key || '';
+            } else {
+                url = 'https://apis.iflow.cn/v1/chat/completions';
+                model = 'deepseek-v3.2';
+                key = 'sk-71601caf5a7434640658df133a1d3d99';
+            }
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 30000);
+            try {
+                let resp = await fetch(url, {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        ...(key ? { 'Authorization': `Bearer ${key}` } : {})
+                    },
+                    body: JSON.stringify({ 
+                        model: model, 
+                        messages: [{ role: 'user', content: prompt }], 
+                        stream: false 
+                    }),
+                    signal: controller.signal
+                });
+                clearTimeout(timeoutId);
+                if (!resp.ok) throw new Error(`HTTP error ${resp.status}`);
+                let data = await resp.json();
+                return data.choices?.[0]?.message?.content || 'AI解析失败';
+            } catch (e) {
+                clearTimeout(timeoutId);
+                console.error('AI调用失败', e);
+                throw e;
+            }
+        }
+
+        // AI深度解析
+        async function askAI(idx) {
+            let btn = document.getElementById(`ai-btn-${idx}`);
+            if (!btn) return;
+            btn.disabled = true; 
+            btn.innerText = 'AI思考中...';
+            aiPendingCount++;
+            let bank = library.find(b => b.id === curBankId);
+            let q = bank.questions[idx];
+            let userAns = userProg[curBankId]?.history[idx] || '未作答';
+            let correct = (userAns === q.ans) ? '正确' : '错误';
+            let prompt = `你是一位资深教师。请详细分析以下题目：\n题目：${q.q}\n选项：A.${q.opts.A || ''} B.${q.opts.B || ''} C.${q.opts.C || ''} D.${q.opts.D || ''} E.${q.opts.E || ''}\n正确答案：${q.ans}\n用户答案：${userAns} (${correct})\n请按以下格式分析：\n1. 知识点讲解：本题考察的核心知识点是什么，简要解释。\n2. 选项分析：逐一分析每个选项为什么对/错。\n3. 用户答案评价：如果用户做对了，表扬并分析其思路；如果做错了，指出错误原因（知识点不会/粗心/审题不清等），并给出正确思路。\n4. 记忆口诀：提供一个简单易记的口诀帮助记住这个知识点。\n5. 重点拓展：基于本题知识点，拓展相关的重要概念或考点。\n6. 举一反三：基于本题知识点，生成一道类似的题目（包括选项和答案），帮助用户巩固。`;
+            try {
+                let aiContent = await callAI(prompt);
+                if (!aiAnswers[curBankId]) aiAnswers[curBankId] = {};
+                aiAnswers[curBankId][idx] = aiContent;
+                saveAll();
+                let aiDiv = document.getElementById(`ai-analysis-${idx}`);
+                if (aiDiv) { 
+                    aiDiv.innerHTML = aiContent; 
+                    aiDiv.style.display = 'block'; 
+                }
+            } catch (e) { 
+                alert('AI请求失败，请检查网络或API配置'); 
+            } finally {
+                aiPendingCount--;
+                btn.disabled = false; 
+                btn.innerText = '🤖 AI 深度解析';
+            }
+        }
+
+        function checkFav() {
+            let hasFav = curBankId && userProg[curBankId] && userProg[curBankId].favs && userProg[curBankId].favs.length > 0;
+            if (hasFav) {
+                document.getElementById('fav-empty').style.display = 'none';
+                document.getElementById('fav-hero').style.display = 'flex';
+            } else {
+                document.getElementById('fav-empty').style.display = 'block';
+                document.getElementById('fav-hero').style.display = 'none';
+            }
+        }
+
+        function startFavReview() {
+            if (!curBankId) return alert("请先选择题库");
+            let bank = library.find(b => b.id === curBankId);
+            if (!bank) return;
+            let favs = userProg[curBankId].favs || [];
+            if (favs.length === 0) return alert("无收藏题目");
+            favList = [...favs];
+            favIdx = 0;
+            isFavMode = true;
+            switchView('exam');
+            renderQ();
+            closeSidebar();
+        }
+
+        document.getElementById('fab-card').addEventListener('click', (e) => { 
+            showCard(); 
+        });
+
+        // ---------- 判断系统是否空闲（用于自动刷新） ----------
+        function isSystemIdle() {
+            // 无进行中的AI请求，且不是考试模式未交卷
+            if (aiPendingCount > 0) return false;
+            if (curMode === 'exam' && !isExamFinished) return false;
+            return true;
+        }
+
+        // ---------- 每日首次访问自动刷新（过5点后第一次使用） ----------
+        let refreshRetryTimer = null; // 用于重试的定时器ID
+
+        function performDailyFirstRefresh() {
+            // 如果已经有重试定时器，先清除（避免多次调用时叠加）
+            if (refreshRetryTimer) {
+                clearTimeout(refreshRetryTimer);
+                refreshRetryTimer = null;
+            }
+
+            const now = new Date();
+            const today = now.toDateString(); // 格式如 "Sun Mar 08 2026"
+            const lastRefresh = localStorage.getItem('galaxy_daily_refresh_date');
+
+            // 如果今天已经刷新过，则不再处理
+            if (lastRefresh === today) {
+                return;
+            }
+
+            // 如果当前时间小于5点，今天不触发刷新（等明天再检查）
+            if (now.getHours() < 5) {
+                return;
+            }
+
+            // 时间已过5点，检查系统是否空闲
+            if (isSystemIdle()) {
+                // 保存当前状态
+                saveSessionState();
+                // 记录今天已刷新
+                localStorage.setItem('galaxy_daily_refresh_date', today);
+                // 执行刷新
+                location.reload();
+            } else {
+                // 系统忙碌（例如正在考试中），5分钟后再试
+                refreshRetryTimer = setTimeout(performDailyFirstRefresh, 5 * 60 * 1000);
+            }
+        }
+
+        console.log('所有函数已定义：prevQ, nextQ, toggleFav, submitAns, magicHint');
+    </script>
+</body>
+</html>
